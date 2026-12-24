@@ -1,0 +1,25 @@
+SKY130 Id-Vg sweep
+.lib /home/sneh_mehta/.ciel/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+
+Vg g 0 0
+
+* NMOS: source at 0, drain at 1.8
+Vdn dn 0 1.8
+XN dn g 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15
+
+* PMOS: source at 1.8, drain at 0
+Vs s 0 1.8
+Bgp gp 0 v=1.8-v(g)
+Vdp dp 0 0
+XP dp gp s s sky130_fd_pr__pfet_01v8 w=2 l=0.15
+
+.control
+dc Vg 0 1.8 0.01
+let idn = -i(vdn)
+let idp = i(vdp)
+set wr_singlescale
+set wr_vecnames
+wrdata iv.txt idn idp
+quit
+.endc
+.end

@@ -1,0 +1,4 @@
+venv/
+obj_dir/
+*.zip
+__pycache__/

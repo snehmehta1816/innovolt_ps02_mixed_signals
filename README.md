@@ -1,0 +1,75 @@
+cd ~/innovolt
+cat > README.md << 'EOF'
+# INNOVOLT PS02: Event-Driven NMOS & PMOS RNM Models in SystemVerilog
+
+## 1. Overview
+This repository implements parameterized, event-driven Real-Number Models (RNM) for NMOS and PMOS transistors in SystemVerilog, demonstrated in a 3-stage CMOS ring oscillator and validated against the **SkyWater SKY130 PDK** in `ngspice`.
+
+## 2. Tools & Simulation Setup
+- **Target Event-Driven Simulator:** Verilator 5.020 (`--binary --timing -Wno-fatal`)
+- **Reference SPICE Simulator:** ngspice-42
+- **Reference PDK:** SkyWater SKY130 (`sky130A/libs.tech/ngspice/sky130.lib.spice`, corner `tt`)
+  - Devices: `sky130_fd_pr__nfet_01v8` (`w=1, l=0.15`), `sky130_fd_pr__pfet_01v8` (`w=2, l=0.15`)
+- **Time Unit / Precision:** `` `timescale 1ns/1fs `` (1 ns time unit, 1 fs precision)
+- **Fixed Update Interval ($\Delta t$):** `1.0 ps` (compatible with 1 fs precision)
+
+## 3. Modelling Equations & Parameters
+### Transistor Current Model (Level-1 Square Law)
+For NMOS ($V_{ov} = V_{GS} - V_{th}$, $V_{DS} = V_D - V_S$):
+- **Cutoff** ($V_{ov} \le 0$ or $V_{DS} \le 0$): $I_D = 0$
+- **Linear/Triode** ($V_{DS} < V_{ov}$): $I_D = \beta (V_{ov} V_{DS} - \frac{1}{2} V_{DS}^2)$
+- **Saturation** ($V_{DS} \ge V_{ov}$): $I_D = \frac{1}{2} \beta V_{ov}^2$
+
+PMOS uses complementary terms ($V_{ov} = V_{SG} - |V_{th}|$, $V_{SD} = V_S - V_D$).
+
+### Fitted Parameters (from SKY130 $I_D$-$V_G$ Sweep)
+| Parameter | NMOS (`nmos_rnm.sv`) | PMOS (`pmos_rnm.sv`) |
+| :--- | :--- | :--- |
+| Threshold Voltage ($V_{th}$) | `0.415 V` | `0.493 V` |
+| Transconductance ($\beta$) | `562.6 uA/V^2` | `495.8 uA/V^2` |
+
+### Node Voltage Update (`node_cap.sv`)
+$$v(t + \Delta t) = v(t) + \frac{(I_{PMOS} - I_{NMOS}) \cdot \Delta t}{C}$$
+Clamped to `[0, 1.8] V`. Effective stage capacitance **`C = 10.5 fF`** (`5 fF` explicit load + `~5.5 fF` lumped parasitic gate/drain capacitance).
+
+## 4. Event-Control Mechanism
+- A `tick` clock toggles every $\Delta t / 2$ solely to schedule periodic evaluation events (it does **not** force the oscillator).
+- **Race-condition prevention:** Transistors evaluate drain currents on `posedge tick`; node capacitors integrate currents into voltages on `negedge tick`. This eliminates zero-delay infinite loops and duplicate event triggers.
+
+## 5. Results & Validation
+### RNM vs. SKY130 (ngspice) Comparison
+| Model | Period | Frequency | Error vs. SKY130 |
+| :--- | :--- | :--- | :--- |
+| **SKY130 Reference (ngspice)** | `229.2 ps` | `4.36 GHz` | Reference |
+| **RNM (un-tuned placeholder)** | `409.0 ps` | `2.44 GHz` | -44.0% |
+| **RNM (fitted $V_{th}, \beta$, C=5 fF)** | `108.8 ps` | `9.19 GHz` | +110.8% |
+| **RNM (fitted + C=10.5 fF)** | **`227.0 ps`** | **`4.41 GHz`** | **`+1.1%`** |
+
+### Fixed Time-Step ($\Delta t$) Sweep (2 ns window)
+| $\Delta t$ | Scheduled Events | Period | Frequency |
+| :--- | :--- | :--- | :--- |
+| `0.1 ps` | `20,000` | `225.94 ps` | `4.43 GHz` |
+| `0.5 ps` | `4,000` | `226.50 ps` | `4.42 GHz` |
+| `1.0 ps` | `2,000` | `227.00 ps` | `4.41 GHz` |
+| `5.0 ps` | `400` | `232.00 ps` | `4.31 GHz` |
+
+`1.0 ps` provides the best balance: increasing resolution 10x to `0.1 ps` changes the period by only `0.5%` while inflating event count from `2,000` to `20,000`.
+
+## 6. How to Reproduce
+```bash
+# 1. Run the 3-stage RNM ring oscillator (Verilator)
+verilator --binary --timing -Wno-fatal tb_ring.sv pmos_rnm.sv nmos_rnm.sv node_cap.sv --top-module tb
+./obj_dir/Vtb
+
+# 2. Run the SKY130 reference (ngspice)
+ngspice -b ring_sky130.spice
+
+# 3. Generate plots
+python3 plot.py
+python3 compare.py
+
+# 4. Run the delta-t sweep
+for dt in 0.1e-12 0.5e-12 1e-12 5e-12; do
+  verilator --binary --timing -Wno-fatal -GDT=$dt tb_ring_dt.sv pmos_rnm.sv nmos_rnm.sv node_cap.sv --top-module tb
+  ./obj_dir/Vtb | grep "^DT="
+done
