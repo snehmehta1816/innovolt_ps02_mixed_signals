@@ -67,7 +67,29 @@ Parameters and `C` are unchanged from the 3-stage calibration. Transistor sizes 
 
 ![Scaling benchmark](benchmark_scaling.png)
 
-## 7. How to Reproduce
+## 7. Bonus: Extended Benchmark Circuits
+All circuits reuse `nmos_rnm` and `pmos_rnm` with the same fitted parameters. Run them with `bash run_bonus.sh`.
+
+- **NAND and NOR** (`tb_nand.sv`, `tb_nor.sv`): all four input combinations give the correct logic level (0 V or 1.8 V).
+- **Current-starved ring** (`tb_csro.sv`, 5 stages): the control voltage sets the frequency. The PMOS bias is an ideal `1.8 V - VCTRL`.
+
+| VCTRL | 0.8 V | 1.0 V | 1.2 V | 1.5 V | 1.8 V |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Frequency (GHz) | 0.343 | 0.727 | 1.017 | 1.280 | 1.457 |
+
+Internal series nodes use an assumed `2 fF`. These circuits have not been compared with SKY130.
+
+## 8. Bonus: Adaptive Event Control
+`tb_adapt.sv` with `node_cap_var.sv` chooses each step from the net current, targeting `0.02 V` per step, limited to `0.5-5 ps` in `0.1 ps` increments. A change at the input ends the current step at once. The fixed-step core is unchanged.
+
+| Mode (single inverter, 20.5 ns) | Steps | Average 50% Delay |
+| :--- | :--- | :--- |
+| Fixed 1 ps | `20,470` | `20.74 ps` |
+| Adaptive | `5,563` | `20.27 ps` |
+
+This is about 3.7x fewer steps with a delay difference of under 0.5 ps. The input is idle most of the time, so a ring oscillator should not be expected to save as much.
+
+## 9. How to Reproduce
 Requirements: Verilator 5.020, ngspice 42, the SKY130 PDK, and Python with `numpy` and `matplotlib`. Set `PDK_ROOT` if the PDK is not in `~/.ciel`.
 
 ```bash
@@ -101,7 +123,7 @@ done
 python3 plot_bench.py   # uses the benchmark results entered in the script
 ```
 
-## 8. Known Limitations
+## 10. Known Limitations
 - `C = 10.5 fF` was calibrated to the SKY130 3-stage frequency, so the period match is not an independent validation.
 - The square law was fitted to saturation current for `V_GS >= 0.9 V`. NMOS current is about 37% high at `V_GS = 0.9 V`, and the linear region was not fitted.
 - No subthreshold current, channel-length modulation or explicit velocity saturation.

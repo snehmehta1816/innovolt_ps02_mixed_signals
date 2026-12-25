@@ -12,3 +12,4 @@ nmos.sv
 add_ring5.py
 fix_readme.py
 ring5_sky130.spice
+build.log
