@@ -1,5 +1,5 @@
 SKY130 Id-Vg sweep
-.lib /home/sneh_mehta/.ciel/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+.lib @PDK_LIB@ tt
 
 Vg g 0 0
 

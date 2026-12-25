@@ -1,4 +1,14 @@
 venv/
 obj_dir/
 *.zip
-__pycache__/
+*.bak
+_run.spice
+ring.csv
+iv.txt
+sky130.txt
+# scratch files
+test.sv
+nmos.sv
+add_ring5.py
+fix_readme.py
+ring5_sky130.spice

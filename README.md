@@ -53,36 +53,55 @@ Clamped to `[0, 1.8] V`. Effective stage capacitance **`C = 10.5 fF`** (`5 fF` e
 
 `1.0 ps` provides the best balance: increasing resolution 10x to `0.1 ps` changes the period by only `0.5%` while increasing the number of time steps from `2,000` to `20,000`.
 
-## 6. How to Reproduce
+## 6. Bonus: Scaling and Speedup Benchmark
+Parameters and `C` are unchanged from the 3-stage calibration. Transistor sizes and load are also the same.
+
+| Stages | SKY130 Period | RNM Period | Frequency Error | Stage Updates (20 ns) | SKY130 Runtime | RNM Runtime |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `5` | `390.89 ps` | `381.78 ps` | `+2.4%` | `100,000` | `9.83 s` | `< 0.01 s` |
+| `11` | `860.31 ps` | `839.95 ps` | `+2.4%` | `220,000` | `8.78 s` | `< 0.01 s` |
+| `51` | `3988.71 ps` | `3894.25 ps` | `+2.4%` | `1,020,000` | `10.63 s` | `< 0.01 s` |
+
+- **Stage updates** are `N x time steps`, so they grow linearly with the number of stages.
+- **Runtime** is end-to-end wall-clock time. SPICE time includes loading the SKY130 library, which likely dominates at these sizes. RNM time excludes the Verilator build. The ratio is therefore not a pure solver speedup.
+
+![Scaling benchmark](benchmark_scaling.png)
+
+## 7. How to Reproduce
+Requirements: Verilator 5.020, ngspice 42, the SKY130 PDK, and Python with `numpy` and `matplotlib`. Set `PDK_ROOT` if the PDK is not in `~/.ciel`.
+
 ```bash
-# 1. Run the 3-stage RNM ring oscillator (Verilator)
+# 3-stage RNM ring oscillator
 verilator --binary --timing -Wno-fatal tb_ring.sv pmos_rnm.sv nmos_rnm.sv node_cap.sv --top-module tb
 ./obj_dir/Vtb
 
-# 2. Run the SKY130 reference (ngspice)
-ngspice -b ring_sky130.spice
-
-# 3. Generate plots
+# 3-stage SKY130 reference and plots
+bash run_spice.sh ring_sky130.spice
 python3 plot.py
 python3 compare.py
 
-# 4. Run the delta-t sweep
+# Parameter fitting
+bash run_spice.sh iv.spice
+python3 fit.py
+
+# Delta-t sweep
 for dt in 0.1e-12 0.5e-12 1e-12 5e-12; do
   verilator --binary --timing -Wno-fatal -GDT=$dt tb_ring_dt.sv pmos_rnm.sv nmos_rnm.sv node_cap.sv --top-module tb
   ./obj_dir/Vtb | grep "^DT="
 done
-```
-
-Before running the SPICE decks, edit the `.lib` line in `ring_sky130.spice` and `iv.spice` to point to your PDK installation. The Python scripts need `numpy` and `matplotlib`.
-
-Parameter fitting and sweep plot:
-```bash
-ngspice -b iv.spice
-python3 fit.py
 python3 plot_dt.py   # uses the sweep results entered in the script
+
+# 5, 11 and 51 stage benchmark
+for N in 5 11 51; do
+  verilator --binary --timing -Wno-fatal -GN=$N tb_ring_n.sv pmos_rnm.sv nmos_rnm.sv node_cap.sv --top-module tb
+  time ./obj_dir/Vtb
+  python3 gen_sky130_n.py $N
+  time bash run_spice.sh ring_sky130_$N.spice
+done
+python3 plot_bench.py   # uses the benchmark results entered in the script
 ```
 
-## 7. Known Limitations
+## 8. Known Limitations
 - `C = 10.5 fF` was calibrated to the SKY130 3-stage frequency, so the period match is not an independent validation.
 - The square law was fitted to saturation current for `V_GS >= 0.9 V`. NMOS current is about 37% high at `V_GS = 0.9 V`, and the linear region was not fitted.
 - No subthreshold current, channel-length modulation or explicit velocity saturation.

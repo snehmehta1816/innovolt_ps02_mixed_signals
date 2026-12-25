@@ -1,5 +1,5 @@
 3-stage ring oscillator, SKY130 reference
-.lib /home/sneh_mehta/.ciel/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+.lib @PDK_LIB@ tt
 
 Vdd vdd 0 1.8
 

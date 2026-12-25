@@ -1,10 +1,9 @@
 import sys, os
 
 N = int(sys.argv[1])
-home = os.environ["HOME"]
 lines = [
     f"{N}-stage ring oscillator, SKY130 reference",
-    f".lib {home}/.ciel/sky130A/libs.tech/ngspice/sky130.lib.spice tt",
+    ".lib @PDK_LIB@ tt",
     "Vdd vdd 0 1.8",
     "",
 ]
