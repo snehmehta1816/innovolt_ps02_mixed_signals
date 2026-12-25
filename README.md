@@ -1,9 +1,7 @@
-cd ~/innovolt
-cat > README.md << 'EOF'
 # INNOVOLT PS02: Event-Driven NMOS & PMOS RNM Models in SystemVerilog
 
 ## 1. Overview
-This repository implements parameterized, event-driven Real-Number Models (RNM) for NMOS and PMOS transistors in SystemVerilog, demonstrated in a 3-stage CMOS ring oscillator and validated against the **SkyWater SKY130 PDK** in `ngspice`.
+This repository implements parameterized, event-driven Real-Number Models (RNM) for NMOS and PMOS transistors in SystemVerilog, demonstrated in a 3-stage CMOS ring oscillator and compared against the **SkyWater SKY130 PDK** in `ngspice`.
 
 ## 2. Tools & Simulation Setup
 - **Target Event-Driven Simulator:** Verilator 5.020 (`--binary --timing -Wno-fatal`)
@@ -30,11 +28,11 @@ PMOS uses complementary terms ($V_{ov} = V_{SG} - |V_{th}|$, $V_{SD} = V_S - V_D
 
 ### Node Voltage Update (`node_cap.sv`)
 $$v(t + \Delta t) = v(t) + \frac{(I_{PMOS} - I_{NMOS}) \cdot \Delta t}{C}$$
-Clamped to `[0, 1.8] V`. Effective stage capacitance **`C = 10.5 fF`** (`5 fF` explicit load + `~5.5 fF` lumped parasitic gate/drain capacitance).
+Clamped to `[0, 1.8] V`. Effective stage capacitance **`C = 10.5 fF`** (`5 fF` explicit load + `5.5 fF` fitted term representing device parasitics, calibrated to the SKY130 ring frequency).
 
 ## 4. Event-Control Mechanism
 - A `tick` clock toggles every $\Delta t / 2$ solely to schedule periodic evaluation events (it does **not** force the oscillator).
-- **Race-condition prevention:** Transistors evaluate drain currents on `posedge tick`; node capacitors integrate currents into voltages on `negedge tick`. This eliminates zero-delay infinite loops and duplicate event triggers.
+- **Race-condition prevention:** Transistors evaluate drain currents on `posedge tick`; node capacitors integrate currents into voltages on `negedge tick`. This avoids zero-delay loops and gives one current evaluation and one voltage update per time step.
 
 ## 5. Results & Validation
 ### RNM vs. SKY130 (ngspice) Comparison
@@ -46,14 +44,14 @@ Clamped to `[0, 1.8] V`. Effective stage capacitance **`C = 10.5 fF`** (`5 fF` e
 | **RNM (fitted + C=10.5 fF)** | **`227.0 ps`** | **`4.41 GHz`** | **`+1.1%`** |
 
 ### Fixed Time-Step ($\Delta t$) Sweep (2 ns window)
-| $\Delta t$ | Scheduled Events | Period | Frequency |
+| $\Delta t$ | Time Steps | Period | Frequency |
 | :--- | :--- | :--- | :--- |
 | `0.1 ps` | `20,000` | `225.94 ps` | `4.43 GHz` |
 | `0.5 ps` | `4,000` | `226.50 ps` | `4.42 GHz` |
 | `1.0 ps` | `2,000` | `227.00 ps` | `4.41 GHz` |
 | `5.0 ps` | `400` | `232.00 ps` | `4.31 GHz` |
 
-`1.0 ps` provides the best balance: increasing resolution 10x to `0.1 ps` changes the period by only `0.5%` while inflating event count from `2,000` to `20,000`.
+`1.0 ps` provides the best balance: increasing resolution 10x to `0.1 ps` changes the period by only `0.5%` while increasing the number of time steps from `2,000` to `20,000`.
 
 ## 6. How to Reproduce
 ```bash
@@ -73,3 +71,20 @@ for dt in 0.1e-12 0.5e-12 1e-12 5e-12; do
   verilator --binary --timing -Wno-fatal -GDT=$dt tb_ring_dt.sv pmos_rnm.sv nmos_rnm.sv node_cap.sv --top-module tb
   ./obj_dir/Vtb | grep "^DT="
 done
+```
+
+Before running the SPICE decks, edit the `.lib` line in `ring_sky130.spice` and `iv.spice` to point to your PDK installation. The Python scripts need `numpy` and `matplotlib`.
+
+Parameter fitting and sweep plot:
+```bash
+ngspice -b iv.spice
+python3 fit.py
+python3 plot_dt.py   # uses the sweep results entered in the script
+```
+
+## 7. Known Limitations
+- `C = 10.5 fF` was calibrated to the SKY130 3-stage frequency, so the period match is not an independent validation.
+- The square law was fitted to saturation current for `V_GS >= 0.9 V`. NMOS current is about 37% high at `V_GS = 0.9 V`, and the linear region was not fitted.
+- No subthreshold current, channel-length modulation or explicit velocity saturation.
+- Signal-flow model: no reverse conduction and no Miller coupling.
+- Node voltages are clamped to 0-1.8 V, so overshoot is not modelled.
